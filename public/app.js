@@ -307,6 +307,18 @@ const teamVars = t => `--c:${TEAMS[t][1]};--i:${TEAMS[t][2]}`;
 const owner = t => { const m = G.s.teams[t]; return m.pid ? esc(m.name) + (m.pid === me.pid ? ' (you)' : '') + (G.s.phase === 'end' || here(m.pid) ? '' : ', reconnecting') : m.bot ? 'Computer' : 'No player'; };
 const wanting = t => { const n = rules().needs(t); return n.all ? `${G.s.phase === 'end' ? 'Incomplete squad: needed' : 'Still needs'} ${count(n.all).replace(' ', ' more ')}${n.wk ? `, including ${n.wk} wicketkeeper${n.wk > 1 ? 's' : ''}` : ''}` : ''; };
 // One card for each team. A tap opens the team's players.
+// The end of the auction: which team is best, and why
+const andList = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '', cap = x => x && x[0].toUpperCase() + x.slice(1);
+const ranking = () => Rank.rank(PLAYERS, G.s.teams, rules().rule);
+const why = r => [r.top.length ? cap(andList(r.top)) + '.' : '', r.full ? r.lack.length ? `Could use more ${andList(r.lack.slice(0, 2))}.` : 'Every role is covered.' : `Needs ${wanting(r.t).replace(/^.*?needed /, '')}.`].filter(Boolean).join(' ');
+const rated = (n, l) => l.length ? `<h4>${n}</h4><ul class="rated">${l.map(i => { const p = PLAYERS[i]; return `<li><span>${esc(p[0])}<small>${ROLE[p[2]]}${p[1] === 'IND' ? '' : ', OS'}</small></span><b>${Rank.form(p)}${Rank.rough(p) ? '*' : ''}</b></li>`; }).join('')}</ul>` : '';
+function ranks() {
+  const l = ranking(); if (!l.length) return '';
+  const w = l[0], bar = (n, v) => `<li><small>${n}</small><span class="tb"><i style="width:${Math.round(v)}%"></i></span><b>${Math.round(v)}</b></li>`;
+  return `<section class="ranks" data-k="ranks"><div class="card best" style="${teamVars(w.t)}">${crest(w.t)}<div><small>${w.full ? 'Best team of the auction' : 'Strongest so far, but no team has a full squad'}</small><h2>${TEAMS[w.t][0]}</h2><p>${owner(w.t)}</p></div></div><h3>Team ranking</h3>
+  <ol>${l.map((r, i) => `<li class="card" data-k="k${r.t}"><details><summary><b class="no">${i + 1}</b>${tm(r.t)}<span class="i"><b>${TEAMS[r.t][0]}${G.s.teams[r.t].pid ? `, ${owner(r.t)}` : ''}</b><small>${why(r)}</small></span><b class="pts">${r.score.toFixed(1)}</b></summary><ul class="parts">${bar('Best eleven', r.eleven)}${bar('Balance', r.balance)}${bar('Bench', r.bench)}</ul>${rated('Best eleven', r.xi)}${rated('Bench', r.rest)}</details></li>`).join('')}</ol>
+  <p class="how">Tap a team to see its players’ ratings. Score out of 100: best eleven 65%, balance of roles 20%, bench 15%. The eleven has at most 4 overseas players. Teams without a full squad rank below the others. Player ratings are our own estimates from T20 records, so treat them as a guide. * means too few matches, so the rating comes mostly from the player’s price.</p></section>`;
+}
 function squads() {
   const s = G.s, r = rules(), my = mine();
   return `<div class="tcards">${Object.keys(TEAMS).filter(t => s.teams[t].pid || s.teams[t].bot || s.teams[t].sq.length).sort((a, b) => (b === my) - (a === my)).map(t => {
@@ -401,7 +413,7 @@ function room() {
     app.innerHTML = `<div id="rm"><div id="over"></div><div id="lotc"><div id="lot"></div><div id="who"></div></div><div class="side card"><div class="tabs" role="tablist" id="tabs"></div><div id="nn"></div><div id="flt" style="padding:10px 12px 0"></div><div id="pane" class="pane"></div><form class="chat" id="cf"><input id="ct" maxlength="200" placeholder="Send a message" aria-label="Chat message"><button>Send</button></form></div></div>`;
     drawn = {}; F = { q: '', r: '', t: '', p: '', s: '' };
   }
-  put('over', end ? `<h1 style="margin:12px 0">The auction is over</h1><p>${count(Object.values(s.sold).filter(x => x[2] !== 'R').length)} sold, ${s.unsold.length} unsold.</p><p>${boss() && s.unsold.length ? '<button data-do="recall">Bring back the unsold players</button>' : ''} <button data-do="copy">Copy all squads</button></p>${squads()}` : '');
+  put('over', end ? `<h1 style="margin:12px 0">The auction is over</h1><p>${count(Object.values(s.sold).filter(x => x[2] !== 'R').length)} sold, ${s.unsold.length} unsold.</p><p>${boss() && s.unsold.length ? '<button data-do="recall">Bring back the unsold players</button>' : ''} <button data-do="copy">Copy all squads</button></p>${ranks()}<h3>Squads</h3>${squads()}` : '');
   if (end) put('lot', '');
   else if (!s.order.length) keepers();
   else {
@@ -526,7 +538,7 @@ const DO = {
   },
   team(b) { const same = openTm === b.dataset.team; openTm = b.dataset.team; teamPop(); if (!same) $('#tmb').scrollTop = 0; $('#tm').focus({ preventScroll: true }); },
   shut() { const t = openTm; openTm = ''; teamPop(); $(`.tcard[data-t=${t}]`)?.focus({ preventScroll: true }); },
-  copy() { copy(Object.keys(TEAMS).filter(t => G.s.teams[t].sq.length).map(squadText).join('\n\n'), 'Squads copied'); },
+  copy() { const l = G.s.phase === 'end' ? ranking() : []; copy((l.length ? 'Team ranking\n' + l.map((r, i) => `${i + 1}. ${TEAMS[r.t][0]} ${r.score.toFixed(1)}${r.full ? '' : ' (incomplete)'}`).join('\n') + '\n\n' : '') + Object.keys(TEAMS).filter(t => G.s.teams[t].sq.length).map(squadText).join('\n\n'), 'Squads copied'); },
 };
 document.addEventListener('click', e => {
   if (e.target.id === 'tmback') return DO.shut();
@@ -539,7 +551,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'home') { if (boss() && G.s && G.s.phase !== 'end' && others().length) pickHost(true); else if (G?.s && [...RUNS, 'gap', 'paused'].includes(G.s.phase) && !(Date.now() - sure.home < 4000)) { sure.home = Date.now(); toast('Tap Gavel XI again to leave this auction'); } else if (G) { sure.home = 0; DO.exit(); } }
   else if (b.id === 'credits') {
     const c = Object.entries(PHOTOS.credits);
-    $('#dlg').innerHTML = `<form method="dialog"><button>Close</button></form><h2>Player data</h2><p>Players, sets, base prices and 2027 teams come from published IPL 2027 auction lists, checked on 30 December 2026. Base prices for players who were retained or traded are this game's own estimates.</p><h2>Photo credits</h2><p>${c.length} photos from Wikimedia Commons, cropped to a square. Players without a freely licensed photo show their name only.</p><ul>${c.map(([n, x]) => `<li>${esc(n)}: <a href="${esc(x[2])}" target="_blank" rel="noopener">${esc(x[0])}</a>, ${esc(x[1])}</li>`).join('')}</ul>`;
+    $('#dlg').innerHTML = `<form method="dialog"><button>Close</button></form><h2>Player data</h2><p>Players, sets, base prices and 2027 teams come from published IPL 2027 auction lists, checked on 30 December 2026. Base prices for players who were retained or traded are this game's own estimates. The ratings in the final ranking are also our own estimates, made with match data from Cricsheet (cricsheet.org).</p><h2>Photo credits</h2><p>${c.length} photos from Wikimedia Commons, cropped to a square. Players without a freely licensed photo show their name only.</p><ul>${c.map(([n, x]) => `<li>${esc(n)}: <a href="${esc(x[2])}" target="_blank" rel="noopener">${esc(x[0])}</a>, ${esc(x[1])}</li>`).join('')}</ul>`;
     $('#dlg').showModal();
   }
 });

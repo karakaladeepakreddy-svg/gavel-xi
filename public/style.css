@@ -150,3 +150,10 @@ button:active:not(:disabled){transform:scale(.97);filter:brightness(1.25)}
 
 /* host role */
 .hosttag{color:var(--org);font-weight:700}.hostpick{min-width:min(320px,75vw)}.hostpick h2{margin:0}.hostpick>button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin-top:8px;text-align:left;font-size:17px}.hostpick form{margin-top:16px}.hostpick form button{width:100%}
+
+/* ---------- ranking at the end ---------- */
+.best{display:flex;gap:16px;align-items:center;padding:16px;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 55%,transparent),transparent 75%),var(--card)}.best h2{font-size:clamp(26px,5vw,38px);margin:0;line-height:1.15}.best p{margin:0}.best small{color:var(--org);font-weight:600;font-size:15px}
+.ranks ol,.parts{list-style:none;margin:0;padding:0}.ranks li.card{margin-bottom:8px}.ranks summary{display:flex;gap:10px;align-items:center;padding:12px;cursor:pointer;list-style:none}.ranks summary::-webkit-details-marker{display:none}.ranks .no{font-size:20px;min-width:24px;text-align:center}.ranks .i{flex:1;min-width:0}.ranks .i small{display:block;color:var(--dim);font-size:14px}.ranks .pts{font-size:22px;color:var(--mint)}
+.ranks details>p{margin:0;padding:0 12px 14px;font-size:15px}.parts{padding:0 12px 10px!important;display:grid;gap:6px}.parts li{display:grid;grid-template-columns:92px 1fr 30px;gap:10px;align-items:center}.parts small{color:var(--dim);font-size:14px}.parts b{text-align:right}.parts .tb{display:block;grid-column:auto}.how{color:var(--dim);font-size:14px}
+.ranks h3,.ranks+h3{margin:18px 0 10px}
+.ranks h4{margin:6px 12px;color:var(--org);font-size:15px}.rated{list-style:none;margin:0;padding:0 12px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 24px}.rated li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.rated small{display:block;color:var(--dim);font-size:13px}.rated b{font-size:17px}
