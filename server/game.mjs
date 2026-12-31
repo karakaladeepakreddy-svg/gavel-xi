@@ -4,6 +4,13 @@ import Engine from './engine.cjs';
 import PLAYERS from './players.cjs';
 const { TEAMS, Auction, signature } = Engine, SIG = signature(PLAYERS), has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const BEAT = 1500, GRACE = 700, ONLINE = 9000, AWAY = 30000, HOSTGONE = 15000, EMPTY = 10000;
+// What changed from a to b: objects go key by key ($ lists the removed keys), anything else goes whole. net.js puts it back together.
+const plain = x => !!x && typeof x === 'object' && !Array.isArray(x);
+export function diff(a, b) {
+  const o = {}, gone = Object.keys(a).filter(k => !has(b, k)); if (gone.length) o.$ = gone;
+  for (const k in b) if (!has(a, k)) o[k] = b[k]; else if (plain(a[k]) && plain(b[k])) { const d = diff(a[k], b[k]); if (Object.keys(d).length) o[k] = d; } else if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) o[k] = b[k];
+  return o;
+}
 export function createGame(code, room, m) {
   if (m.s?.sig !== SIG || !Number.isFinite(m.term)) return null;
   const s = m.s, seen = new Map(), sids = {}, done = new Set(), born = Date.now();
@@ -16,7 +23,13 @@ export function createGame(code, room, m) {
   const away = pid => Date.now() - born > AWAY && ago(pid) > AWAY;
   // One person is the host and has the controls. They can give that to anyone connected. If they quit or are gone for 15 s, it passes on for good.
   const on = p => ago(p) < ONLINE, pass = () => { const p = eng.heir(on) || crew().find(p => p !== s.own); if (p) eng.give(p, names.get(p)); };
-  const send = o => { const x = 'r' + JSON.stringify(o); for (const w of room) if (w.readyState === 1 && w.bufferedAmount < 1e6) w.send(x); };
+  const last = {}, send = o => {
+    const x = JSON.stringify(o), now = JSON.parse(x), was = last[o.k], d = was && 'd' + JSON.stringify({ k: o.k, d: diff(was, now) }); last[o.k] = now;
+    for (const w of room) if (w.readyState === 1 && w.bufferedAmount < 1e6) {
+      if (!w.base) { w.send('r' + x); continue; }
+      w.send(was && w.base[o.k] === was ? d : 'f' + x); w.base[o.k] = now;
+    }
+  };
   function publish(full, gone) {
     const m = { term, hid, hn: '', hp: '', srv: 1, own: s.own, v: 6, gone, seq: ++seq, crew: crew(), aw: seated().filter(away), ol: s.order.length, br: [...room].filter(w => w.mq && w.pid && Date.now() - w.heard < 3500).slice(0, 2).map(w => w.pid) }, left = eng.left();
     beat = Date.now();

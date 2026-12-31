@@ -7,14 +7,19 @@
   let lib;   // the MQTT library is large, so fetch it only when someone enters a room
   const mqttLib = () => lib ||= new Promise((ok, no) => { if (root.mqtt) return ok(root.mqtt); const s = document.createElement('script'); s.src = 'vendor/mqtt.min.js'; s.onload = () => ok(root.mqtt); s.onerror = () => { lib = null; no(); }; document.head.append(s); });
 
+  // The server sends only what changed since the last message of the same kind; see `diff` in server/game.mjs.
+  const plain = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const patch = (a, d) => { for (const k of d.$ || []) delete a[k]; for (const k in d) if (k !== '$') { if (plain(a[k]) && plain(d[k])) patch(a[k], d[k]); else a[k] = d[k]; } return a; };
   function relay(url, got, change) {
-    let ws, due = 0, open = false, dead = false, wait = 500, timer, heard = 0, hosting = false;
+    let ws, due = 0, open = false, dead = false, wait = 500, timer, heard = 0, hosting = false, base = {};
     const lost = code => { clearTimeout(timer); if (open) { open = false; change(); } if (dead || code === 4000) return; timer = setTimeout(start, code === 1012 ? 50 : wait); wait = Math.min(wait * 2, 4000); };
     function start() {
       let mine; try { mine = ws = new WebSocket(url); } catch { return; }
       const slow = setTimeout(() => mine.readyState === 0 && mine.close(), 12000);   // the relay may need a few seconds to wake up
-      mine.onopen = () => { clearTimeout(slow); if (mine !== ws || dead) return mine.close(); wait = 500; heard = Date.now(); open = true; if (hosting) mine.send('H1'); change(); };
-      mine.onmessage = e => { heard = Date.now(); const k = e.data[0]; if (!dead && (k === 'r' || k === 'h')) got(k, e.data.slice(1)); };
+      mine.onopen = () => { clearTimeout(slow); if (mine !== ws || dead) return mine.close(); wait = 500; heard = Date.now(); open = true; base = {}; mine.send('D1'); if (hosting) mine.send('H1'); change(); };
+      mine.onmessage = e => { heard = Date.now(); const k = e.data[0], x = e.data.slice(1); if (dead || mine !== ws) return; if (k === 'r' || k === 'h') return got(k, x);
+        if (k === 'f') { const o = JSON.parse(x); base[o.k] = o; got('r', x); }
+        if (k === 'd') { const o = JSON.parse(x); if (base[o.k]) got('r', JSON.stringify(patch(base[o.k], o.d))); else { base = {}; mine.send('D1'); } } };
       mine.onclose = e => { clearTimeout(slow); if (mine === ws) lost(e.code); };
       mine.onerror = () => {};
     }

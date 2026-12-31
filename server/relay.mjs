@@ -1,11 +1,11 @@
 // Passes messages between the players of one room, and runs the room's auction once a browser has handed it over (S).
 // A message is one letter and then JSON: r = to everyone in the room, h = to the host. H1/H0 = I am (not) the host. p = are you there?
-// Messages are compressed: they repeat a lot, and free hosts count the data sent.
+// D1 = send me only what changed (f = a whole message, d = the changes since the last one of its kind): free hosts count the data sent.
 import { WebSocketServer } from 'ws';
 import { createGame } from './game.mjs';
 const MAX_ROOM = 40, MAX_ALL = 180, MAX_BYTES = 64 * 1024, MAX_RATE = 60;   // per second and player
 export function attach(server) {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES, perMessageDeflate: { threshold: 100, zlibDeflateOptions: { level: 3, memLevel: 5 } } }), rooms = new Map(), games = new Map();
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BYTES }), rooms = new Map(), games = new Map();
   const drop = c => { games.get(c)?.stop(); games.delete(c); }, safe = (c, f) => { try { f(); } catch (e) { console.error('game stopped', e?.message); drop(c); } };   // one broken room must not stop the others
   let all = 0;
   server.on('upgrade', (req, socket, head) => {
@@ -21,6 +21,7 @@ export function attach(server) {
         ws.heard = Date.now(); const now = ws.heard / 1000 | 0; if (now !== sec) { sec = now; n = 0; } if (++n > MAX_RATE) return;
         const x = d.toString(), k = x[0];
         if (k === 'p') return ws.send('p');
+        if (k === 'D') { ws.base = {}; return; }
         if (k === 'H') { ws.host = x === 'H1'; return; }
         const code = m[1], game = games.get(code);
         if (k === 'S' || k === 'h' || k === 'r' && (game || /"probe"/.test(x.slice(0, 40)))) {
