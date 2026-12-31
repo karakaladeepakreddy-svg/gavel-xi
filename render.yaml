@@ -1,0 +1,19 @@
+# Two free services on Render: the pages (never sleep) and the live auction server in Singapore, the nearest region to India.
+services:
+  - type: web
+    name: gavel-xi-auction
+    runtime: static
+    buildCommand: "true"
+    staticPublishPath: ./public
+    headers:
+      - { path: /*.js, name: Cache-Control, value: "public, max-age=31536000, immutable" }
+      - { path: /*.css, name: Cache-Control, value: "public, max-age=31536000, immutable" }
+      - { path: /photos/*, name: Cache-Control, value: "public, max-age=604800" }
+  - type: web
+    name: gavel-xi-live
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: node server/index.mjs
+    healthCheckPath: /live/ok

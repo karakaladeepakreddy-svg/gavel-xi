@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gavel XI</title>
+<meta name="claude:search" content="A cricket player auction game. Pick one of ten city teams, bid against computer teams or friends through five phases from marquee players to an accelerated round, and build a squad within a 120 crore purse. Black screen with a player card, photo, rating, orange timer bar, green bid button and a green sold celebration. Also known as a mock IPL auction or auction simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 9.500 13.500 3l6 8.700L10 18.200z' fill='%23ffa114'/%3E%3Cpath d='M3 27h13v3H3z' fill='%230ccb57'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=optional" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=83394ab0">
+</head>
+<body>
+<header class="top">
+  <button id="home" class="brand" aria-label="Gavel XI, home"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M4 9.5 13.5 3l6 8.7L10 18.2z" fill="#ffa114"/><path d="m16.3 14.2 11.5 12.300-3 2.600L13 16.500z" fill="#f6f6f7"/><path d="M3 27h13v3H3z" fill="#0ccb57"/></svg><b>Gavel XI</b></button>
+  <span id="roomtag"></span><span id="net" role="status"></span><span id="ctl"></span>
+</header>
+<main id="app"></main>
+<div id="fx" aria-hidden="true"></div>
+<div id="toast" role="status"></div>
+<footer><button id="credits" class="link">Photo credits and data sources</button><span>A fan-made game. Not connected with the IPL or any team.</span></footer>
+<div id="tmback" hidden></div>
+<div id="tm" role="dialog" aria-label="Team players" tabindex="-1" hidden></div>
+<dialog id="dlg"></dialog>
+<script>window.RELAY='wss://gavel-xi-live.onrender.com/live/'</script>
+<script src="players.js?v=8ee8649b"></script>
+<script src="photos.js?v=103bbf6f"></script>
+<script src="engine.js?v=970db2da"></script>
+<script src="net.js?v=155215b7"></script>
+<script src="app.js?v=de7c9405"></script>
+</body>
+</html>
