@@ -29,9 +29,9 @@ export function attach(server) {
           if (k === 'S') return safe(code, () => {
             if (game && !(o.term > game.term)) return game.answer();
             if (!game && games.size >= 40) return;
-            drop(code); const g = createGame(code, room, o); if (g) games.set(code, g);
+            const g = createGame(code, room, o); if (g) { drop(code); games.set(code, g); }   // a broken copy must not replace a good one
           });
-          if (k === 'h' && game) safe(code, () => game.hear(o, ws));
+          if (k === 'h' && game) try { game.hear(o, ws); } catch (e) { console.error('message ignored', e?.message); }   // one bad message must not end the auction
           if (k === 'r' && game) { if (o.k === 'probe') game.answer(); else if (o.term > game.term) drop(code); }
         }
         if (k !== 'r' && k !== 'h') return;

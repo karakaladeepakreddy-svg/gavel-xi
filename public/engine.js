@@ -22,6 +22,7 @@
   };
   const TIMERS = [5, 7, 9, 10, 15, 20];   // seconds the host can choose from
   const LATE = 3000, EXTEND = 5000;        // a bid with 3 seconds or less left adds 5 more; any earlier bid restarts it
+  const FAST = { secs: 5, late: 2000, extend: 2000 };   // uncapped players always get 5 seconds, and a bid in the last 2 adds 2
   const LOWEST = 30;
   // Retentions and Right to Match, as in the IPL's Player Regulations for 2025 to 2027 (the last mega auction).
   // At most 6 of last season's players in all, kept before the auction or matched in it: 5 capped, 2 uncapped.
@@ -61,7 +62,9 @@
     get rule() { return MODES[this.s.cfg.mode]; }
     // Which of the five phases the current player belongs to (0 before the start)
     stage() { const s = this.s; return s.at < 0 ? 0 : s.acc >= 0 && s.at >= s.acc ? 5 : phaseOf(this.P[s.order[Math.min(s.at, s.order.length - 1)]][5]); }
-    clock() { const f = this.s.phase === 'paused' ? this.s.was : this.s.phase; if (f === 'retain') return KEEP.secs; if (f === 'rtm') return KEEP.ask; const { timer } = this.s.cfg; return this.stage() === 5 ? Math.max(5, timer / 2 | 0) : timer; }
+    quick() { const p = this.P[this.s.order[this.s.at]]; return !!p && !p[3]; }   // the player being bid on is uncapped
+    late() { return this.quick() ? FAST.late : LATE; }
+    clock() { const f = this.s.phase === 'paused' ? this.s.was : this.s.phase; if (f === 'retain') return KEEP.secs; if (f === 'rtm') return KEEP.ask; if (this.quick()) return FAST.secs; const { timer } = this.s.cfg; return this.stage() === 5 ? Math.max(5, timer / 2 | 0) : timer; }
     log(k, x) { this.s.log.push({ k, id: ++this.s.nlog, ...x }); if (this.s.log.length > 80) this.s.log.shift(); }
     fire() { this.on(this.s); }
     left() { return RUNS.includes(this.s.phase) ? Math.max(0, this.end - this.now()) : this.s.left; }
@@ -108,7 +111,7 @@
       const c = this.s.cfg;
       if (cfg.timer) c.timer = Math.min(60, Math.max(5, +cfg.timer || 10));
       if (this.s.phase === 'lobby') {
-        if (MODES[cfg.mode]) c.mode = cfg.mode;
+        if (Object.keys(MODES).includes(cfg.mode)) c.mode = cfg.mode;
         if ('bots' in cfg) c.bots = !!cfg.bots;
         if ('rtm' in cfg) c.rtm = !!cfg.rtm;
       }
@@ -214,7 +217,7 @@
       const s = this.s;
       if (lot !== s.at || this.blocked(t) || amount !== this.asking()) return false;
       s.bid = amount; s.by = t;
-      if (this.end - this.now() <= LATE) this.end = Math.max(this.end, this.now()) + EXTEND; else this.end = this.now() + this.clock() * 1000;
+      if (this.end - this.now() <= this.late()) this.end = Math.max(this.end, this.now()) + (this.quick() ? FAST.extend : EXTEND); else this.end = this.now() + this.clock() * 1000;
       this.log('bid', { t, a: amount, p: s.order[s.at] });
       this.fire(); return true;
     }

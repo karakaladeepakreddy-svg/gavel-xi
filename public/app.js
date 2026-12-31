@@ -358,7 +358,7 @@ function top() {
 }
 
 const timers = c => TIMERS.includes(c.timer) ? TIMERS : [...TIMERS, c.timer];
-const LATE = 'Each bid restarts the timer, but a bid in the last 3 seconds adds 5 seconds instead.';
+const LATE = 'Each bid restarts the timer, but a bid in the last 3 seconds adds 5 seconds instead. Uncapped players always get 5 seconds, and a bid in the last 2 seconds adds 2.';
 const KEEPS = `Before the auction, each team can retain up to ${KEEP.max} of its 2026 players. Each place not used gives a Right to Match card.`;
 function lobby() {
   const s = G.s, my = mine();
@@ -448,7 +448,7 @@ function settings() {
 }
 function clock() {
   const e = $('#clock'); if (!e || !G?.s) return;
-  const ms = leftMs(), t = Math.ceil(ms / 1000), hot = t <= 3 && RUNS.includes(G.s.phase);
+  const ms = leftMs(), t = Math.ceil(ms / 1000), hot = t <= rules().late() / 1000 && RUNS.includes(G.s.phase);
   $('#sec').textContent = t; $('#bar').style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); $('#lotc').style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); $('#bar').classList.toggle('hot', hot); e.classList.toggle('hot', hot);
 }
 function render() {

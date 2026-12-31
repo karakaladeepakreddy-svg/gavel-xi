@@ -15,7 +15,7 @@ export function createGame(code, room, m) {
   if (m.s?.sig !== SIG || !Number.isFinite(m.term)) return null;
   const s = m.s, seen = new Map(), sids = {}, done = new Set(), born = Date.now();
   const hid = 'z' + Math.random().toString(36).slice(2, 8), term = m.term + 1;
-  let seq = 0, res = -1, sent = 0, beat = 0, ans = 0, goAt = m.go > 0 ? born + m.go : 0, some = born, empty = false, since = born;
+  let seq = 0, res = -1, sent = 0, beat = 0, ans = 0, no = 0, goAt = m.go > 0 ? born + m.go : 0, some = born, empty = false, since = born;
   s.own ||= String(m.pid || ''); const names = new Map();
   if (m.pid) seen.set(String(m.pid), born); if (m.sid) sids[m.pid] = m.sid;
   const ago = pid => Date.now() - (seen.get(pid) || 0);
@@ -39,7 +39,9 @@ export function createGame(code, room, m) {
     else send({ k: 'now', ...m, s: { at: s.at, bid: s.bid, by: s.by, phase: s.phase, left, pass: s.pass, res: s.res, rtm: s.rtm, was: s.was }, log: s.log.slice(-4) });
   }
   const eng = new Auction(PLAYERS, s, { live: true, grace: GRACE, away, onChange: () => publish() });
-  const answer = () => { ans ||= setTimeout(() => { ans = 0; publish(true); }, 100); };
+  const answer = () => { ans ||= setTimeout(() => { ans = 0; try { publish(true); } catch (e) { console.error('answer failed', e?.message); } }, 100); };
+  // Ten people pressing at the same moment: one bid counts, and the other nine share one reply instead of getting nine.
+  const refuse = () => { no ||= setTimeout(() => { no = 0; try { publish(); } catch (e) { console.error('reply failed', e?.message); } }, 15); };
   const CTL = { start: () => eng.start(), pause: () => { goAt = 0; eng.pause(); }, resume: () => { goAt = 0; eng.resume(); }, skip: () => eng.skipSet(), finish: () => eng.finish(), recall: () => eng.recall(), host: x => { if (typeof x?.pid === 'string' && on(x.pid)) eng.give(x.pid, names.get(x.pid)); }, set: x => eng.set(x || {}) };
   function hear(m, ws) {
     if (typeof m.pid !== 'string' || typeof m.sid !== 'string' || sids[m.pid] && sids[m.pid] !== m.sid) return;
@@ -51,9 +53,9 @@ export function createGame(code, room, m) {
     if (m.k === 'hello') answer();
     else if (m.k === 'sit' && has(TEAMS, m.t)) { eng.sit(m.pid, name, m.t); answer(); }
     else if (m.k === 'leave') { seen.delete(m.pid); eng.leave(m.pid); if (m.pid === s.own) pass(); answer(); }
-    else if (m.k === 'bid') { if (!eng.bid(t, m.lot, m.amount)) publish(); }
-    else if (m.k === 'pass') { if (!eng.pass(t, m.lot)) publish(); }
-    else if (m.k === 'unpass') { if (!eng.unpass(t, m.lot)) publish(); }
+    else if (m.k === 'bid') { if (!eng.bid(t, m.lot, m.amount)) refuse(); }
+    else if (m.k === 'pass') { if (!eng.pass(t, m.lot)) refuse(); }
+    else if (m.k === 'unpass') { if (!eng.unpass(t, m.lot)) refuse(); }
     else if (m.k === 'keep') { if (!eng.keep(t, m.ids)) publish(); }
     else if (m.k === 'ready') { if (!eng.ready(t, !!m.v, m.ids)) publish(); }
     else if (m.k === 'match') { if (!eng.match(t, m.lot, m.step, m.v)) publish(); }
@@ -62,7 +64,7 @@ export function createGame(code, room, m) {
   }
   answer();
   return {
-    term, state: s, hear, answer, publish, copy: () => ({ term, pid: s.own, go: s.phase === 'paused' && empty ? 5000 : 0, s: { ...s, left: eng.left() } }), stop: () => clearTimeout(ans), idle: () => Date.now() - some,
+    term, state: s, hear, answer, publish, copy: () => ({ term, pid: s.own, go: s.phase === 'paused' && empty ? 5000 : 0, s: { ...s, left: eng.left() } }), stop: () => { clearTimeout(ans); clearTimeout(no); }, idle: () => Date.now() - some,
     tick() {
       const now = Date.now();
       if (now - some > EMPTY) { if (!empty) { empty = true; eng.pause('Everyone left, so the auction is paused.'); } return; }   // nobody is connected
