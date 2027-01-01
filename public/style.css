@@ -6,7 +6,7 @@ h1,h2,h3{line-height:1.15;margin:0;font-weight:700}
 .big{font-family:"Archivo Black",Impact,"Arial Black",sans-serif;font-weight:400;line-height:1.1}
 button,input,select{font:inherit;color:inherit}
 button,.btn{cursor:pointer;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 16px;background:var(--raise);font-weight:600;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button:hover:not(:disabled){filter:brightness(1.15)}
+button{-webkit-tap-highlight-color:transparent}@media(hover:hover){button:hover:not(:disabled){filter:brightness(1.15)}}
 button:disabled{cursor:not-allowed;opacity:.5}
 :focus-visible{outline:3px solid var(--org);outline-offset:2px}
 input,select{background:#101012;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;font-size:16px;width:100%}
@@ -135,8 +135,8 @@ dialog a{color:var(--org)}dialog li{margin:4px 0;overflow-wrap:anywhere}
 @media(max-width:560px){.lot .lin{gap:8px 12px;padding:12px}.lot .lin>.ph{width:104px;height:104px}.lot .lin:has(.ph){grid-template-areas:"ph who sec" "amt amt amt"}.lot .who h1{font-size:21px}.lot .sec8{width:64px;height:64px}.lot .sec8 b{font-size:24px}.lot .amt{padding:8px 12px}.lot .bid{margin:0 12px;padding:12px 0}.bid .skip{flex:1 1 100%;min-height:46px}.stats{gap:6px}.bid .lim{grid-template-columns:1.4fr 1fr 1.05fr 1fr}.ts span:nth-child(2){display:none}.stats li{padding:6px 7px}.stats b{font-size:15px}.stats small{font-size:12px}.tcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tcard{padding:11px;gap:8px}.tcard .crest{width:40px;height:45px}.tn b{font-size:16px}.ts{font-size:11.5px}.ts b{font-size:13px}.who2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){#tm{animation:none}}
 /* my bid on its way */
-.amt.sending{outline:1px dashed var(--org);outline-offset:-1px}.amt.sending .big,.amt.sending .lead{color:var(--org)}
-button:active:not(:disabled){transform:scale(.97);filter:brightness(1.25)}
+.lot .amt{align-items:center}.lot .amt .lead{flex:1 1 0;height:34px;overflow:hidden}.lead span:not(.tm){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bid .go:disabled,.popbid:disabled{opacity:1;background:#10331d;border-color:#1d5a34;color:var(--mint);font-size:17px;line-height:1.25}
+button:active:not(:disabled){transform:scale(.98)}
 /* retentions and Right to Match */
 .kt{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;background:#3a2708;color:var(--org);font-size:12.5px;font-weight:600}
 .keep .stats{margin:0 16px 12px}.klist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:0 16px}

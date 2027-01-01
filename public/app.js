@@ -17,7 +17,7 @@ const NONET = /claude/.test(location.hostname);   // previews inside Claude bloc
 const broken = new Set();   // photos that failed to load once are not tried again
 const hasPhoto = i => { const a = PHOTOS.at[PLAYERS[i][0]]; return !!a && !broken.has(a) && !(NONET && /^https/.test(a)); };
 // Players without a free photo show their name only.
-const photo = (i, cls = 's') => hasPhoto(i) ? `<div class="ph ${cls}"><img src="${esc(PHOTOS.at[PLAYERS[i][0]])}" alt="${esc(PLAYERS[i][0])}" loading="lazy" referrerpolicy="no-referrer"></div>` : '';
+const photo = (i, cls = 's') => hasPhoto(i) ? `<div class="ph ${cls}"><img src="${esc(PHOTOS.at[PLAYERS[i][0]])}" alt="${esc(PLAYERS[i][0])}" ${cls ? 'loading="lazy"' : 'decoding="sync"'} referrerpolicy="no-referrer"></div>` : '';
 const tm = t => `<span class="tm" style="--c:${TEAMS[t][1]};--i:${TEAMS[t][2]}">${t}</span>`;
 // Team crests, shown in the Squads section only. They are this game's own drawings, not the official team logos.
 // Each symbol is drawn in a 48 by 48 box. f = main colour, d = the shield's colour, for details cut out of the symbol.
@@ -335,7 +335,7 @@ function teamPop() {
   put('tm', `<header style="${teamVars(t)}">${crest(t)}<div><h2>${TEAMS[t][0]}</h2><p>${owner(t)}</p></div><button data-do="shut" aria-label="Close">✕</button></header>
   <ul class="stats"><li><small>Players</small><b>${m.sq.length}/${r.rule.max}</b></li><li><small>Overseas</small><b>${r.overseas(t)}/${r.rule.os}</b></li><li><small>Keepers</small><b>${r.keepers(t)}</b></li><li><small>Purse left</small><b>${money(m.purse)}</b></li></ul>
   <div class="tmb" id="tmb">${need ? `<p class="${s.phase === 'end' ? 'warn' : 'need'}">${need}</p>` : ''}${s.cfg.rtm && s.order.length && s.phase !== 'end' ? `<p class="need" data-k="cards">Right to Match cards left: ${r.cards(t)}</p>` : ''}${m.sq.length ? SQUAD.map(k => { const l = m.sq.filter(([i]) => catOf(PLAYERS[i]) === k); return l.length ? `<h4 data-k="h${k}">${CATS[k]}<small>${l.length}</small></h4>${l.map(([i, a, h]) => row(i, money(a), `${k === 'F' ? ROLE[PLAYERS[i][2]] + ', ' : ''}${land(PLAYERS[i])}${h ? `<span class="kt">${h === 'R' ? 'Retained' : 'Right to Match'}</span>` : ''}`)).join('')}` : ''; }).join('') : '<p class="none">No players yet.</p>'}</div>
-  <footer>${cur >= 0 && my ? `<button class="go popbid" data-k="popbid" data-do="bid" data-lot="${s.at}" data-amt="${r.asking()}" ${why || pend ? 'disabled' : ''}>${esc(PLAYERS[cur][0])}: ${why || (pend ? 'Sending bid…' : `Bid ${money(r.asking())}`)}</button>` : ''}${!my && open(t) && s.phase !== 'end' ? `<button data-k="take" data-sit="${t}">Take over</button>` : ''}${m.sq.length ? `<button data-k="save" data-do="savesq" data-team="${t}">Save</button><button data-k="share" data-do="sharesq" data-team="${t}">Share</button>` : ''}</footer>`);
+  <footer>${cur >= 0 && my ? `<button class="go popbid" data-k="popbid" data-do="bid" data-lot="${s.at}" data-amt="${r.asking()}" ${why || pend ? 'disabled' : ''}>${esc(PLAYERS[cur][0])}: ${why || (pend ? 'You have the highest bid' : `Bid ${money(r.asking())}`)}</button>` : ''}${!my && open(t) && s.phase !== 'end' ? `<button data-k="take" data-sit="${t}">Take over</button>` : ''}${m.sq.length ? `<button data-k="save" data-do="savesq" data-team="${t}">Save</button><button data-k="share" data-do="sharesq" data-team="${t}">Share</button>` : ''}</footer>`);
 }
 /* ---------- one team's squad as a picture or as text, to save or share ---------- */
 const groupsOf = t => SQUAD.map(k => [CATS[k], G.s.teams[t].sq.filter(([i]) => catOf(PLAYERS[i]) === k)]).filter(([, l]) => l.length);
@@ -417,12 +417,13 @@ function room() {
   if (end) put('lot', '');
   else if (!s.order.length) keepers();
   else {
-    const i = s.order[s.at], p = PLAYERS[i], why = r.blocked(my), out = s.pass || [], mid = pend && my && s.phase === 'bid' && pend.lot === s.at;   // mid: my bid shows at once, marked as sending until it counts
+    const i = s.order[s.at], p = PLAYERS[i], why = r.blocked(my), out = s.pass || [], mid = pend && my && s.phase === 'bid' && pend.lot === s.at;   // mid: my bid shows at once and looks the same when it counts, so nothing blinks; slow: it is taking long, so say so
+    const slow = mid && Date.now() - pend.at > 700, top = mid ? my : s.by;
     if (s.phase === 'gap') {
       if (s.by) celebrate(s.res);
       const was = $('#lot .lot'); if (was) $('#lot').style.minHeight = was.offsetHeight + 'px';   // same height as the player card, so the page doesn't jump
       put('lot', `<section class="card res ${s.by ? '' : 'no'}" data-k="r${s.res}" role="status" ${s.by ? `style="${teamVars(s.by)}"` : ''}><div class="big">${s.by ? 'SOLD!' : 'UNSOLD'}</div>${s.sold[i]?.[2] === 'M' && s.by ? '<p>Right to Match used</p>' : ''}${s.by ? `<b>${money(s.bid)}</b>` : ''}<div class="to">${photo(i, '')}<span>${esc(p[0])}</span>${s.by ? `<span>to</span>${tm(s.by)}<span>${TEAMS[s.by][0]}</span>` : ''}</div></section>`);
-    } else put('lot', `<section class="card lot r${p[2]}" data-k="n${s.at}-${s.round}" data-n="${s.at + 1}"><div class="bar" id="bar" data-live><i></i></div><div class="lin">${photo(i, '')}<div class="who">${badge(p)}<h1>${esc(p[0])}</h1><p>${land(p)}</p></div><div class="amt${mid ? ' sending' : ''}"><small>${mid ? 'Sending your bid' : s.by ? 'Highest bid' : 'Base price'}</small><div class="big">${money(mid ? pend.amount : s.by ? s.bid : p[4])}</div>${mid ? `<small class="lead">${tm(my)} Sending…</small>` : s.by ? `<small class="lead">${tm(s.by)} ${esc(s.teams[s.by].name || TEAMS[s.by][0])}</small>` : ''}</div><div class="sec8" id="clock"><b id="sec" data-live></b><small>${s.phase === 'paused' ? 'paused' : 'sec'}</small></div></div><div class="bid">${s.rtm ? matching(my, r) : my ? `<button class="go" data-do="bid" data-lot="${s.at}" data-amt="${r.asking()}" ${why || pend ? 'disabled' : ''}>${why || (pend ? 'Sending bid…' : `Bid ${money(r.asking())}`)}</button><button class="skip" data-do="${out.includes(my) ? 'unpass' : 'pass'}" data-lot="${s.at}" ${s.phase !== 'bid' || s.by === my ? 'disabled' : ''}>${out.includes(my) ? 'Undo skip' : 'Skip player'}</button>${s.cfg.rtm && p[8] === my && s.by !== my && !r.noMatch(my, 0) ? `<p class="mine">${out.includes(my) ? 'You skipped, so you can’t use Right to Match for this player.' : 'Your player in 2026. After the last bid you can use Right to Match.'}</p>` : ''}${limits(my, r)}` : seats()}</div>${out.length ? `<div class="outs" data-k="outs"><b>Skipped this player (${out.length})</b><ul>${out.map(t => `<li>${tm(t)}${TEAMS[t][0]}${s.teams[t].name ? `<small>${esc(s.teams[t].name)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}</section>`);
+    } else put('lot', `<section class="card lot r${p[2]}" data-k="n${s.at}-${s.round}" data-n="${s.at + 1}"><div class="bar" id="bar" data-live><i></i></div><div class="lin">${photo(i, '')}<div class="who">${badge(p)}<h1>${esc(p[0])}</h1><p>${land(p)}</p></div><div class="amt${mid ? ' sending' : ''}"><small>${slow ? 'Sending your bid…' : top ? 'Highest bid' : 'Base price'}</small><div class="big">${money(mid ? pend.amount : s.by ? s.bid : p[4])}</div><small class="lead">${top ? `${tm(top)}<span>${esc(s.teams[top].name || TEAMS[top][0])}</span>` : 'No bids yet'}</small></div><div class="sec8" id="clock"><b id="sec" data-live></b><small>${s.phase === 'paused' ? 'paused' : 'sec'}</small></div></div><div class="bid">${s.rtm ? matching(my, r) : my ? `<button class="go" data-do="bid" data-lot="${s.at}" data-amt="${r.asking()}" ${why || mid ? 'disabled' : ''}>${mid ? 'You have the highest bid' : why || `Bid ${money(r.asking())}`}</button><button class="skip" data-do="${out.includes(my) ? 'unpass' : 'pass'}" data-lot="${s.at}" ${s.phase !== 'bid' || top === my ? 'disabled' : ''}>${out.includes(my) ? 'Undo skip' : 'Skip player'}</button>${s.cfg.rtm && p[8] === my && !r.noMatch(my, 0) ? `<p class="mine">${out.includes(my) ? 'You skipped, so you can’t use Right to Match for this player.' : 'Your player in 2026. After the last bid you can use Right to Match.'}</p>` : ''}${limits(my, r)}` : seats()}</div>${out.length ? `<div class="outs" data-k="outs"><b>Skipped this player (${out.length})</b><ul>${out.map(t => `<li>${tm(t)}${TEAMS[t][0]}${s.teams[t].name ? `<small>${esc(s.teams[t].name)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}</section>`);
   }
   put('who', end || G.solo ? '' : people());
   put('tabs', [['log', 'Activity', ''], ['sq', 'Squads', my ? s.teams[my].sq.length : ''], ['pl', 'Players', ''], ['top', 'Top buys', ''], ['set', 'Settings', '']].map(([k, v, n]) => `<button role="tab" id="t-${k}" data-tab="${k}" aria-selected="${tab === k}">${v}${n ? ` <small>${n}</small>` : ''}</button>`).join(''));
@@ -461,7 +462,7 @@ function settings() {
 function clock() {
   const e = $('#clock'); if (!e || !G?.s) return;
   const ms = leftMs(), t = Math.ceil(ms / 1000), hot = t <= rules().late() / 1000 && RUNS.includes(G.s.phase);
-  $('#sec').textContent = t; $('#bar').style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); $('#lotc').style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); $('#bar').classList.toggle('hot', hot); e.classList.toggle('hot', hot);
+  $('#sec').textContent = t; $('#bar').style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); e.style.setProperty('--p', Math.min(100, ms / rules().clock() / 10) + '%'); $('#bar').classList.toggle('hot', hot); e.classList.toggle('hot', hot);
 }
 function render() {
   const s = G?.s, live = s && !['lobby', 'end'].includes(s.phase), t = s ? Object.values(s.teams).filter(m => m.pid).length : 0;
@@ -509,7 +510,7 @@ const DO = {
   bid(b) {
     const x = { lot: +b.dataset.lot, amount: +b.dataset.amt };
     if (G.host) return act('bid', x);
-    pend = { ...x, id: rid(8), at: Date.now(), sent: Date.now() }; ask('bid', { ...x, id: pend.id }); render();
+    pend = { ...x, id: rid(8), at: Date.now(), sent: Date.now() }; ask('bid', { ...x, id: pend.id }); render(); setTimeout(draw, 720);
   },
   keep(b) { const i = +b.dataset.i, l = picks.ids; picks.ids = l.includes(i) ? l.filter(x => x !== i) : [...l, i]; act('keep', { ids: picks.ids }); render(); },
   ready(b) { act('ready', { v: b.dataset.v ? 1 : 0, ids: picks.ids }); render(); },
