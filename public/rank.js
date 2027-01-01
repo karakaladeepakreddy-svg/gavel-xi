@@ -21,12 +21,14 @@
     return IN.flatMap(k => l.filter(i => kind(P[i]) === k));
   }
   const WANT = [['batters', 7, 20, p => p[2] === 'B' || p[2] === 'W'], ['all-rounders', 3, 20, p => p[2] === 'A'], ['fast bowlers', 5, 25, p => p[2] === 'F'], ['spinners', 2, 15, p => p[2] === 'S'], ['wicketkeepers', 2, 20, p => p[2] === 'W']];
+  // The backups by department: the average of the best few outside the eleven, a missing one counting as 0. The bench is the average of the four.
+  const DEPTS = [['Batsmen', 2, 'B'], ['Bowlers', 3, 'FS'], ['All-rounders', 1, 'A'], ['Keepers', 1, 'W']];
   // teams: { MI: { sq: [[player, price]], purse } }. Full squads come first, then the total of best eleven 65%, balance 20% and bench 15%.
   function rank(P, teams, rule) {
     const out = Object.keys(teams).filter(t => teams[t].sq.length).map(t => {
       const ids = teams[t].sq.map(x => x[0]), f = i => form(P[i]), xi = eleven(P, ids), rest = ids.filter(i => !xi.includes(i)), of = (k, l) => l.filter(i => k.includes(P[i][2])).map(f);
-      const have = WANT.map(([n, w, pts, is]) => [n, w - ids.filter(i => is(P[i])).length, pts, w]), wk = Math.max(0, rule.wk - ids.filter(i => P[i][2] === 'W').length), short = Math.max(rule.min - ids.length, wk);
-      const r = { t, xi, rest: rest.sort((a, b) => f(b) - f(a)), short, full: short <= 0, eleven: best(xi.map(f), 11), bench: best(rest.map(f), Math.max(1, rule.min - 11)), balance: have.reduce((x, [, s, pts, w]) => x + pts * (1 - Math.max(0, s) / w), 0), bat: best(of('BWA', xi), 6), bowl: best(of('FSA', xi), 5), lack: have.filter(x => x[1] > 0).sort((a, b) => b[1] / b[3] - a[1] / a[3]).map(x => x[0]), purse: teams[t].purse };
+      const have = WANT.map(([n, w, pts, is]) => [n, w - ids.filter(i => is(P[i])).length, pts, w]), gap = have.map(x => Math.max(0, x[1])), short = Math.max(0, rule.min - ids.length, Math.max(gap[0], gap[4]) + gap[1] + gap[2] + gap[3]), depts = DEPTS.map(([n, c, k]) => [n, best(of(k, rest), c)]);
+      const r = { t, xi, rest: rest.sort((a, b) => f(b) - f(a)), short, full: short <= 0, eleven: best(xi.map(f), 11), depts, bench: mean(depts.map(x => x[1])), balance: have.reduce((x, [, s, pts, w]) => x + pts * (1 - Math.max(0, s) / w), 0), bat: best(of('BWA', xi), 6), bowl: best(of('FSA', xi), 5), lack: have.filter(x => x[1] > 0).sort((a, b) => b[1] / b[3] - a[1] / a[3]).map(x => x[0]), purse: teams[t].purse };
       r.score = r.eleven * .65 + r.balance * .2 + r.bench * .15; return r;
     }).sort((a, b) => b.full - a.full || b.score - a.score || b.eleven - a.eleven || b.purse - a.purse);
     // What each team does best: every first place, or else its best two second and third places.

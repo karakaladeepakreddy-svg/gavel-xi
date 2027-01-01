@@ -20,6 +20,8 @@
     medium: { label: 'Medium', lots: 260, min: 18, max: 25, os: 8, wk: 2 },
     quick: { label: 'Quick', lots: 220, min: 18, max: 25, os: 8, wk: 2 },
   };
+  // What every squad must have: [name, one, number, roles that count]. Wicketkeepers also count as batsmen.
+  const MUST = [['batsmen', 'batsman', 7, 'BW'], ['all-rounders', 'all-rounder', 3, 'A'], ['fast bowlers', 'fast bowler', 5, 'F'], ['spinners', 'spinner', 2, 'S'], ['wicketkeepers', 'wicketkeeper', 2, 'W']];
   const TIMERS = [5, 7, 9, 10, 15, 20];   // seconds the host can choose from
   const LATE = 3000, EXTEND = 5000;        // a bid with 3 seconds or less left adds 5 more; any earlier bid restarts it
   const FAST = { secs: 5, late: 2000, extend: 2000 };   // uncapped players always get 5 seconds, and a bid in the last 2 adds 2
@@ -40,7 +42,11 @@
       for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
       out.push(...ids);
     }
-    return lots === 'p4' ? out : out.slice(0, lots);
+    if (lots === 'p4') return out;
+    // A shorter auction still needs enough of each role for ten full squads, so later players of a scarce role join it.
+    const in_ = out.slice(0, lots), later = lots < players.length ? sets.flatMap(x => x.ids).filter(i => !in_.includes(i)) : [], kept = Object.keys(skip).map(Number);
+    for (const [, , n, k] of MUST) { const is = i => k.includes(players[i][2]); let short = Math.ceil(n * 13) - [...in_, ...kept].filter(is).length; for (const i of later) if (short > 0 && is(i) && !in_.includes(i)) { in_.push(i); short--; } }
+    return in_;
   }
 
   // Changes when the player list changes, so an auction saved with an older list is not resumed with wrong names.
@@ -68,13 +74,35 @@
     log(k, x) { this.s.log.push({ k, id: ++this.s.nlog, ...x }); if (this.s.log.length > 80) this.s.log.shift(); }
     fire() { this.on(this.s); }
     left() { return RUNS.includes(this.s.phase) ? Math.max(0, this.end - this.now()) : this.s.left; }
-    asking() { const s = this.s; return s.by ? s.bid + step(s.bid) : this.P[s.order[s.at]][4]; }
+    base(i) { return this.s.low ? LOWEST : this.P[i][4]; }   // in the completing round everyone costs the lowest price
+    asking() { const s = this.s; return s.by ? s.bid + step(s.bid) : this.base(s.order[s.at]); }
     overseas(t) { return this.s.teams[t].sq.filter(([i]) => this.P[i][1] !== 'IND').length; }
     // Wicketkeepers the team still has to buy, and places it still has to fill to reach the minimum squad
     keepers(t) { return this.s.teams[t].sq.filter(([i]) => this.P[i][2] === 'W').length; }
-    needs(t) { const wk = Math.max(0, this.rule.wk - this.keepers(t)); return { wk, all: Math.max(wk, this.rule.min - this.s.teams[t].sq.length) }; }
+    // gap: how many of each MUST role are missing. roles: places those take (a wicketkeeper fills two needs). all: also counts the minimum squad.
+    needs(t, plus) {
+      const l = this.s.teams[t].sq.map(x => this.P[x[0]][2]); if (plus) l.push(plus);
+      const gap = MUST.map(([, , n, k]) => Math.max(0, n - l.filter(r => k.includes(r)).length)), roles = Math.max(gap[0], gap[4]) + gap[1] + gap[2] + gap[3];
+      return { wk: gap[4], gap, roles, all: Math.max(roles, this.rule.min - l.length, 0) };
+    }
+    // The gaps in words: 3 batsmen and 1 spinner. A missing wicketkeeper is not also counted as a batsman.
+    gaps(gap) { const g = [Math.max(0, gap[0] - gap[4]), ...gap.slice(1)], l = MUST.map((m, k) => g[k] ? `${g[k]} ${m[g[k] === 1 ? 1 : 0]}` : '').filter(Boolean); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; }
+    playing() { return Object.keys(this.s.teams).filter(t => this.s.teams[t].pid || this.s.teams[t].bot); }
+    // Players still to come (after the current one) for each MUST role
+    stock() {
+      const s = this.s, key = [s.at, s.round, s.order.length, s.unsold.length].join(); if (this.stk?.key === key) return this.stk.n;
+      const come = [...s.order.slice(s.at + 1), ...s.unsold]; this.stk = { key, n: MUST.map(m => come.filter(i => m[3].includes(this.P[i][2])).length) }; return this.stk.n;
+    }
+    // Why this team must leave the current player: its last places belong to roles it lacks, or other teams need the few who are left. '' if there is no reason.
+    must(t) {
+      const r = this.P[this.s.order[this.s.at]][2], n = this.needs(t), a = this.needs(t, r), left = this.rule.max - this.s.teams[t].sq.length;
+      if (a.roles > left - 1) return left === 1 ? `Last place is for: ${this.gaps(n.gap)}` : `Last ${left} places are for: ${this.gaps(n.gap)}`;
+      const have = this.stock(), other = this.playing().filter(k => k !== t).map(k => this.needs(k).gap);
+      const k = MUST.findIndex((m, k) => m[3].includes(r) && !n.gap[k] && have[k] < other.reduce((x, g) => x + g[k], 0));
+      return k < 0 ? '' : `Kept for teams that still need ${MUST[k][0]}`;
+    }
     // Keeps back the lowest price for every place that must still be filled after this player
-    maxBid(t) { const n = this.needs(t), k = this.s.order[this.s.at], wk = n.wk - (this.P[k]?.[2] === 'W' && n.wk ? 1 : 0); return this.s.teams[t].purse - LOWEST * Math.max(0, wk, this.rule.min - this.s.teams[t].sq.length - 1); }
+    maxBid(t) { return this.s.teams[t].purse - LOWEST * this.needs(t, this.P[this.s.order[this.s.at]]?.[2] || 'X').all; }
     // '' when the team may bid now, otherwise the reason it can't
     blocked(t) {
       const s = this.s, m = s.teams[t];
@@ -84,8 +112,8 @@
       if (s.pass?.includes(t)) return 'You skipped this player';
       if (m.sq.length >= this.rule.max) return `Squad full (${this.rule.max})`;
       if (this.P[s.order[s.at]][1] !== 'IND' && this.overseas(t) >= this.rule.os) return `Overseas limit reached (${this.rule.os})`;
-      const wk = this.needs(t).wk;
-      if (wk && this.P[s.order[s.at]][2] !== 'W' && m.sq.length + wk >= this.rule.max) return wk === 1 ? 'Last place is for a wicketkeeper' : `Last ${wk} places are for wicketkeepers`;
+      if (s.low && !this.needs(t).all) return 'Only for teams completing their squads';
+      const must = this.must(t); if (must) return must;
       if (this.asking() > m.purse) return 'Not enough purse left';
       if (this.asking() > this.maxBid(t)) return `Rest of purse is kept for ${Math.round((m.purse - this.maxBid(t)) / LOWEST)} more players`;
       return '';
@@ -171,10 +199,11 @@
     cards(t) { return this.s.cfg.rtm ? KEEP.max - this.s.teams[t].sq.filter(x => x[2]).length : 0; }
     // '' when the team may match this price for the current player
     noMatch(t, price) {
-      const s = this.s, m = s.teams[t], p = this.P[s.order[s.at]], mine = m.sq.filter(x => x[2] && !this.P[x[0]][3] === !p[3]).length, wk = this.needs(t).wk;
+      const s = this.s, m = s.teams[t], p = this.P[s.order[s.at]], mine = m.sq.filter(x => x[2] && !this.P[x[0]][3] === !p[3]).length;
       if (this.cards(t) <= 0) return 'No Right to Match cards left';
       if (mine >= (p[3] ? KEEP.capped : KEEP.uncapped)) return `Already kept ${mine} ${p[3] ? 'capped' : 'uncapped'} players`;
-      if (m.sq.length >= this.rule.max || wk && p[2] !== 'W' && m.sq.length + wk >= this.rule.max) return 'No place left in the squad';
+      if (m.sq.length >= this.rule.max) return 'No place left in the squad';
+      const must = this.must(t); if (must) return must;
       if (p[1] !== 'IND' && this.overseas(t) >= this.rule.os) return 'Overseas limit reached';
       return price > this.maxBid(t) ? 'Not enough purse left' : '';
     }
@@ -200,12 +229,21 @@
       if (n === 1 && s.bid + step(s.bid) <= this.maxBid(s.by)) { this.log('match', { t, a: s.bid, p: s.order[s.at] }); return this.ask(t, 2), true; }
       return this.settle(t, 'M'), true;
     }
-    next() {
+    next(over) {   // over: the host ended it
       const s = this.s, was = this.stage(); s.at++; s.bid = 0; s.by = ''; s.pass = []; s.res++;
       if (s.acc < 0 && (s.at >= s.order.length || phaseOf(this.P[s.order[s.at]][5]) === 5)) {
         s.acc = s.at; s.order.splice(s.at, 0, ...s.unsold.sort((a, b) => a - b));
         if (s.unsold.length) this.log('note', { x: `${s.unsold.length} unsold players are back for the accelerated round` });
         s.unsold = [];
+      }
+      // Squads must be complete: while some teams still lack players, unsold ones they need come back at the lowest price, for those teams only.
+      const sold = Object.keys(s.sold).length;
+      if (s.at >= s.order.length && !over && sold > (s.done || 0)) {
+        const gap = this.playing().map(t => this.needs(t)).filter(n => n.all), more = new Set(), by = s.unsold.slice().sort((a, b) => (this.P[a][1] !== 'IND') - (this.P[b][1] !== 'IND') || this.P[a][4] - this.P[b][4]);
+        const take = (n, is) => by.filter(i => is(this.P[i][2])).slice(0, n * 2 + 2).forEach(i => more.add(i));
+        MUST.forEach((m, k) => { const n = gap.reduce((x, g) => x + g.gap[k], 0); if (n) take(n, r => m[3].includes(r)); });
+        const any = gap.reduce((x, g) => x + g.all - g.roles, 0); if (any) take(any, () => true);
+        if (more.size) { s.done = sold; s.low = 1; s.round++; s.unsold = s.unsold.filter(i => !more.has(i)); s.order.push(...[...more].sort((a, b) => a - b)); this.log('note', { x: `Some squads are not complete. ${more.size} unsold players are back at ₹${LOWEST} lakh for those teams` }); }
       }
       if (s.at >= s.order.length) { s.phase = 'end'; s.left = 0; this.log('note', { x: 'The auction is over' }); return this.fire(); }
       s.phase = 'bid'; this.end = this.now() + this.clock() * 1000;
@@ -251,9 +289,9 @@
       s.at--; this.log('note', { x: "Host skipped the rest of this set" }); this.next(); return true;
     }
     // Works at any time. A player still being bid on goes unsold and nobody pays; a sale that is already done stays.
-    finish() { const s = this.s; if (['lobby', 'end'].includes(s.phase)) return false; if (s.acc < 0) s.acc = s.at + 1; if (s.phase !== 'gap' && s.order.length) { s.unsold.push(s.order[s.at]); s.by = ''; s.bid = 0; } s.rtm = null; s.unsold.push(...s.order.slice(s.at + 1)); s.order.length = s.at + 1; this.next(); return true; }
+    finish() { const s = this.s; if (['lobby', 'end'].includes(s.phase)) return false; if (s.acc < 0) s.acc = s.at + 1; if (s.phase !== 'gap' && s.order.length) { s.unsold.push(s.order[s.at]); s.by = ''; s.bid = 0; } s.rtm = null; s.unsold.push(...s.order.slice(s.at + 1)); s.order.length = s.at + 1; this.next(true); return true; }
     recall() {
-      const s = this.s; if (s.phase !== 'end' || !s.unsold.length) return;
+      const s = this.s; if (s.phase !== 'end' || !s.unsold.length) return; s.low = s.done = 0;
       s.order.push(...s.unsold.sort((a, b) => a - b)); s.unsold = []; s.round++; s.at--;
       this.log('note', { x: 'Unsold players are back for another round' }); this.next();
     }
@@ -272,10 +310,10 @@
       // Players and wicketkeepers still to come, against what the computer teams still have to buy
       const bots = Object.keys(s.teams).filter(t => s.teams[t].bot), sum = k => bots.reduce((x, t) => x + Math.max(0, this.needs(t)[k]), 0);
       const come = [...s.order.slice(s.at), ...(s.acc < 0 ? s.unsold : [])], cheap = come.filter(i => this.P[i][4] <= 75).length;
-      const tight = cheap < sum('all') * 1.8, tightWk = come.filter(i => this.P[i][2] === 'W').length < sum('wk') * 3;
+      const tight = cheap < sum('all') * 1.8, all = this.playing().map(t => this.needs(t).gap), scarce = MUST.map((m, k) => this.stock()[k] + 1 < all.reduce((x, g) => x + g[k], 0) * 1.6);
       for (const t in s.teams) {
         const m = s.teams[t]; if (!m.bot) continue;
-        const n = m.sq.length, need = this.rule.min - n;
+        const n = m.sq.length, N = this.needs(t), need = N.all, helps = MUST.some((m, k) => N.gap[k] && m[3].includes(p[2])), rare = MUST.some((m, k) => N.gap[k] && scarce[k] && m[3].includes(p[2]));
         const role = m.sq.filter(([i]) => this.P[i][2] === p[2]).length, want = { B: 5, W: 3, A: 6, F: 7, S: 3 }[p[2]];
         let v = p[7] ? p[7] * 100 * (.55 + this.rnd() * .75) : this.rnd() < (p[4] >= 100 ? .25 : .1) ? p[4] * 1.6 : 0;
         if (role >= want) v *= .45;
@@ -284,8 +322,8 @@
         if (behind && this.rnd() < Math.min(1, need * 4 / Math.max(1, rest) + .1)) v = Math.max(v, p[4] + 15);
         if (need <= 0) v *= .5;
         v = Math.min(v, m.purse - 60 * Math.max(0, need - 1));   // leaves enough to finish the squad
-        const wk = this.needs(t).wk;
-        if (need > 0 && tight && p[4] <= 75 || wk && p[2] === 'W' && (tightWk || need <= wk)) v = Math.max(v, p[4] + 15);
+        if (need > 0 && tight && p[4] <= 75 && (helps || need > N.roles) || rare || s.low && need > 0 || helps && (need <= N.roles + 1 || s.acc >= 0)) v = Math.max(v, p[4] + 15);
+        else if (!helps && n + N.roles >= this.rule.min + 2) v = 0;   // the places left are for the roles it lacks
         this.val[t] = v;
       }
       this.botAt = this.now() + 600 + this.rnd() * 1200;
@@ -314,6 +352,6 @@
       }
     }
   }
-  const api = { TEAMS, MODES, TIMERS, PHASES, phaseOf, signature, LOWEST, KEEP, RUNS, step, create, Auction };
+  const api = { TEAMS, MODES, TIMERS, PHASES, MUST, phaseOf, signature, LOWEST, KEEP, RUNS, step, create, Auction };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);
