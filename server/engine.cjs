@@ -24,9 +24,9 @@
   const LATE = 3000, EXTEND = 5000;        // a bid with 3 seconds or less left adds 5 more; any earlier bid restarts it
   const FAST = { secs: 5, late: 2000, extend: 2000 };   // uncapped players always get 5 seconds, and a bid in the last 2 adds 2
   const LOWEST = 30;
-  // Retentions and Right to Match, as in the IPL's Player Regulations for 2025 to 2027 (the last mega auction), except the price: a better player costs more to retain (10th field in players.js).
+  // Retentions and Right to Match, as in the IPL's Player Regulations for 2025 to 2027 (the last mega auction), except the price: the best player kept costs at most the first step, the next best the second and so on, and never more than the player's own price (10th field in players.js).
   // At most 6 of last season's players in all, kept before the auction or matched in it: 5 capped, 2 uncapped.
-  const KEEP = { max: 6, capped: 5, uncapped: 2, secs: 90, ask: 12 };
+  const KEEP = { max: 6, capped: 5, uncapped: 2, steps: [2400, 2200, 1800, 1600, 1400, 1200], secs: 90, ask: 12 };
   const RUNS = ['bid', 'retain', 'rtm'];   // phases with a running clock
   const step = b => b < 100 ? 5 : b < 200 ? 10 : b < 300 ? 20 : 25;
 
@@ -139,7 +139,7 @@
       const c = ids.filter(i => this.P[i]?.[3]).length;
       return ids.some(i => this.P[i]?.[8] !== t) || new Set(ids).size !== ids.length ? 'Not your player last season' : ids.length > KEEP.max ? `At most ${KEEP.max} players` : c > KEEP.capped ? `At most ${KEEP.capped} capped players` : ids.length - c > KEEP.uncapped ? `At most ${KEEP.uncapped} uncapped players` : this.total(ids) > this.s.teams[t].purse - LOWEST * Math.max(0, this.rule.min - ids.length) ? 'Not enough purse left for a full squad' : '';
     }
-    costs(ids) { return ids.map(i => this.P[i][9]); }
+    costs(ids) { const by = ids.slice().sort((a, b) => this.P[b][9] - this.P[a][9]); return ids.map(i => Math.min(this.P[i][9], KEEP.steps[by.indexOf(i)] ?? KEEP.steps[KEEP.steps.length - 1])); }
     total(ids) { return this.costs(ids).reduce((a, b) => a + b, 0); }
     keep(t, ids) {
       const s = this.s; if (s.phase !== 'retain' || !s.teams[t]?.pid || s.rdy.includes(t) || !Array.isArray(ids) || this.keepWhy(t, ids)) return false;
@@ -153,8 +153,8 @@
     chosen(t) { const m = this.s.teams[t]; return !m.pid || this.s.rdy.includes(t) || this.away(m.pid); }   // nobody waits for a player who has gone
     // A computer team keeps the players who are worth more than their retention price, going by their real 2027 prices.
     wants(t) {
-      const gain = i => this.P[i][7] * 125 - this.P[i][9], ids = [];
-      for (const i of this.past(t).filter(i => gain(i) > 100).sort((a, b) => gain(b) - gain(a))) if (!this.keepWhy(t, [...ids, i])) ids.push(i);
+      const worth = i => this.P[i][7] * 125, ids = [];
+      for (const i of this.past(t).sort((a, b) => worth(b) - this.P[b][9] - worth(a) + this.P[a][9])) if (worth(i) - this.total([...ids, i]) + this.total(ids) > 100 && !this.keepWhy(t, [...ids, i])) ids.push(i);
       return ids;
     }
     kept() {   // the choices are final
