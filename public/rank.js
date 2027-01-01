@@ -34,5 +34,6 @@
     for (const r of out) { const at = MARKS.map(([k, n]) => [out.filter(o => o[k] > r[k]).length + 1, n, r[k]]).filter(x => x[2] > 0 && out.length > x[0]).sort((a, b) => a[0] - b[0]), one = at.filter(x => x[0] === 1); r.top = (one.length ? one : at.filter(x => x[0] < 4).slice(0, 2)).map(([p, n]) => (p === 1 ? '' : p === 2 ? '2nd ' : '3rd ') + n); }
     return out;
   }
-  root.Rank = { rank, eleven, form, rough, FORM }; if (typeof module !== 'undefined') module.exports = root.Rank;
+  const roles = (P, ids) => WANT.map(([n, w, , is]) => [n, ids.filter(i => is(P[i])).length, w]);   // what a team has of each role, and the target
+  root.Rank = { rank, roles, eleven, form, rough, FORM }; if (typeof module !== 'undefined') module.exports = root.Rank;
 })(typeof window === 'undefined' ? globalThis : window);

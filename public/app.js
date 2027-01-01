@@ -306,6 +306,10 @@ function pool(id) {
 const teamVars = t => `--c:${TEAMS[t][1]};--i:${TEAMS[t][2]}`;
 const owner = t => { const m = G.s.teams[t]; return m.pid ? esc(m.name) + (m.pid === me.pid ? ' (you)' : '') + (G.s.phase === 'end' || here(m.pid) ? '' : ', reconnecting') : m.bot ? 'Computer' : 'No player'; };
 const wanting = t => { const n = rules().needs(t); return n.all ? `${G.s.phase === 'end' ? 'Incomplete squad: needed' : 'Still needs'} ${count(n.all).replace(' ', ' more ')}${n.wk ? `, including ${n.wk} wicketkeeper${n.wk > 1 ? 's' : ''}` : ''}` : ''; };
+// What a team has against the targets used for the balance score
+const ROLES = { batters: 'Batsmen', 'all-rounders': 'All-rounders', 'fast bowlers': 'Fast bowlers', spinners: 'Spinners', wicketkeepers: 'Keepers' };
+const roleList = t => `<span class="roles">${Rank.roles(PLAYERS, G.s.teams[t].sq.map(x => x[0])).map(([n, have, want]) => `<span class="${have >= want ? 'ok' : ''}">${ROLES[n]}<b>${have}/${want}</b></span>`).join('')}</span>`;
+const ROLENOTE = '<p class="how">Role targets for a balanced squad. Keepers also count as batsmen. Targets are a guide, not a rule.</p>';
 // One card for each team. A tap opens the team's players.
 // The end of the auction: which team is best, and why
 const andList = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '', cap = x => x && x[0].toUpperCase() + x.slice(1);
@@ -316,15 +320,15 @@ function ranks() {
   const l = ranking(); if (!l.length) return '';
   const w = l[0], bar = (n, v) => `<li><small>${n}</small><span class="tb"><i style="width:${Math.round(v)}%"></i></span><b>${Math.round(v)}</b></li>`;
   return `<section class="ranks" data-k="ranks"><div class="card best" style="${teamVars(w.t)}">${crest(w.t)}<div><small>${w.full ? 'Best team of the auction' : 'Strongest so far, but no team has a full squad'}</small><h2>${TEAMS[w.t][0]}</h2><p>${owner(w.t)}</p></div></div><h3>Team ranking</h3>
-  <ol>${l.map((r, i) => `<li class="card" data-k="k${r.t}"><details><summary><b class="no">${i + 1}</b>${tm(r.t)}<span class="i"><b>${TEAMS[r.t][0]}${G.s.teams[r.t].pid ? `, ${owner(r.t)}` : ''}</b><small>${why(r)}</small></span><b class="pts">${r.score.toFixed(1)}</b></summary><ul class="parts">${bar('Best eleven', r.eleven)}${bar('Balance', r.balance)}${bar('Bench', r.bench)}</ul>${rated('Best eleven', r.xi)}${rated('Bench', r.rest)}</details></li>`).join('')}</ol>
-  <p class="how">Tap a team to see its players’ ratings. Score out of 100: best eleven 65%, balance of roles 20%, bench 15%. The eleven has at most 4 overseas players. Teams without a full squad rank below the others. Player ratings are our own estimates from T20 records, so treat them as a guide. * means too few matches, so the rating comes mostly from the player’s price.</p></section>`;
+  <ol>${l.map((r, i) => `<li class="card" data-k="k${r.t}"><details><summary><b class="no">${i + 1}</b>${tm(r.t)}<span class="i"><b>${TEAMS[r.t][0]}${G.s.teams[r.t].pid ? `, ${owner(r.t)}` : ''}</b><small>${why(r)}</small></span><b class="pts">${r.score.toFixed(1)}</b>${roleList(r.t)}</summary><ul class="parts">${bar('Best eleven', r.eleven)}${bar('Balance', r.balance)}${bar('Bench', r.bench)}</ul>${rated('Best eleven', r.xi)}${rated('Bench', r.rest)}</details></li>`).join('')}</ol>
+  <p class="how">Tap a team to see its players’ ratings. Score out of 100: best eleven 65%, balance of roles 20%, bench 15%. The eleven has at most 4 overseas players. Teams without a full squad rank below the others. Keepers also count as batsmen in the role counts. Player ratings are our own estimates from T20 records, so treat them as a guide. * means too few matches, so the rating comes mostly from the player’s price.</p></section>`;
 }
 function squads() {
   const s = G.s, r = rules(), my = mine();
   return `<div class="tcards">${Object.keys(TEAMS).filter(t => s.teams[t].pid || s.teams[t].bot || s.teams[t].sq.length).sort((a, b) => (b === my) - (a === my)).map(t => {
     const m = s.teams[t], n = m.sq.length;
-    return `<button class="sq tcard ${t === my ? 'me' : ''}" data-k="${t}" data-t="${t}" data-do="team" data-team="${t}" aria-haspopup="dialog" style="${teamVars(t)}">${crest(t)}<span class="tn"><b>${TEAMS[t][0]}</b><small>${owner(t)}</small></span><span class="tb"><i style="width:${n / r.rule.max * 100}%"></i></span><span class="ts"><span><b>${n}/${r.rule.max}</b>Players</span><span><b>${r.overseas(t)}/${r.rule.os}</b>Overseas</span><span><b>${money(m.purse)}</b>Left</span></span></button>`;
-  }).join('')}</div>`;
+    return `<button class="sq tcard ${t === my ? 'me' : ''}" data-k="${t}" data-t="${t}" data-do="team" data-team="${t}" aria-haspopup="dialog" style="${teamVars(t)}">${crest(t)}<span class="tn"><b>${TEAMS[t][0]}</b><small>${owner(t)}</small></span><span class="tb"><i style="width:${n / r.rule.max * 100}%"></i></span><span class="ts"><span><b>${n}/${r.rule.max}</b>Players</span><span><b>${r.overseas(t)}/${r.rule.os}</b>Overseas</span><span><b>${money(m.purse)}</b>Left</span></span>${roleList(t)}</button>`;
+  }).join('')}</div>${ROLENOTE}`;
 }
 // The open team's players. It covers only the squads side on computers, so bidding goes on; on phones it has its own Bid button.
 function teamPop() {
@@ -334,7 +338,7 @@ function teamPop() {
   const s = G.s, m = s.teams[t], r = rules(), my = mine(), need = wanting(t), cur = current(), why = my && cur >= 0 ? r.blocked(my) : 'x';
   put('tm', `<header style="${teamVars(t)}">${crest(t)}<div><h2>${TEAMS[t][0]}</h2><p>${owner(t)}</p></div><button data-do="shut" aria-label="Close">✕</button></header>
   <ul class="stats"><li><small>Players</small><b>${m.sq.length}/${r.rule.max}</b></li><li><small>Overseas</small><b>${r.overseas(t)}/${r.rule.os}</b></li><li><small>Keepers</small><b>${r.keepers(t)}</b></li><li><small>Purse left</small><b>${money(m.purse)}</b></li></ul>
-  <div class="tmb" id="tmb">${need ? `<p class="${s.phase === 'end' ? 'warn' : 'need'}">${need}</p>` : ''}${s.cfg.rtm && s.order.length && s.phase !== 'end' ? `<p class="need" data-k="cards">Right to Match cards left: ${r.cards(t)}</p>` : ''}${m.sq.length ? SQUAD.map(k => { const l = m.sq.filter(([i]) => catOf(PLAYERS[i]) === k); return l.length ? `<h4 data-k="h${k}">${CATS[k]}<small>${l.length}</small></h4>${l.map(([i, a, h]) => row(i, money(a), `${k === 'F' ? ROLE[PLAYERS[i][2]] + ', ' : ''}${land(PLAYERS[i])}${h ? `<span class="kt">${h === 'R' ? 'Retained' : 'Right to Match'}</span>` : ''}`)).join('')}` : ''; }).join('') : '<p class="none">No players yet.</p>'}</div>
+  <div class="tmb" id="tmb">${roleList(t)}${need ? `<p class="${s.phase === 'end' ? 'warn' : 'need'}">${need}</p>` : ''}${s.cfg.rtm && s.order.length && s.phase !== 'end' ? `<p class="need" data-k="cards">Right to Match cards left: ${r.cards(t)}</p>` : ''}${m.sq.length ? SQUAD.map(k => { const l = m.sq.filter(([i]) => catOf(PLAYERS[i]) === k); return l.length ? `<h4 data-k="h${k}">${CATS[k]}<small>${l.length}</small></h4>${l.map(([i, a, h]) => row(i, money(a), `${k === 'F' ? ROLE[PLAYERS[i][2]] + ', ' : ''}${land(PLAYERS[i])}${h ? `<span class="kt">${h === 'R' ? 'Retained' : 'Right to Match'}</span>` : ''}`)).join('')}` : ''; }).join('') : '<p class="none">No players yet.</p>'}</div>
   <footer>${cur >= 0 && my ? `<button class="go popbid" data-k="popbid" data-do="bid" data-lot="${s.at}" data-amt="${r.asking()}" ${why || pend ? 'disabled' : ''}>${esc(PLAYERS[cur][0])}: ${why || (pend ? 'You have the highest bid' : `Bid ${money(r.asking())}`)}</button>` : ''}${!my && open(t) && s.phase !== 'end' ? `<button data-k="take" data-sit="${t}">Take over</button>` : ''}${m.sq.length ? `<button data-k="save" data-do="savesq" data-team="${t}">Save</button><button data-k="share" data-do="sharesq" data-team="${t}">Share</button>` : ''}</footer>`);
 }
 /* ---------- one team's squad as a picture or as text, to save or share ---------- */
